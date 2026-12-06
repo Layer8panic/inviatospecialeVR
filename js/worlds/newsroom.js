@@ -6,6 +6,7 @@ import { interactives } from '../ui.js';
 import { makeCharacter, SKINS, HAIR, CIVILIANS } from '../people.js';
 import { Colliders } from '../physics.js';
 import { SND } from '../sounds.js';
+import * as A from '../audio.js';
 
 const W = 26, D = 22, H = 4.6; // dimensioni della sala
 
@@ -213,7 +214,37 @@ export function createNewsroom(env = {}) {
     bounds(p) { p.x = THREE.MathUtils.clamp(p.x, -W / 2 + 0.6, W / 2 - 0.6); p.z = THREE.MathUtils.clamp(p.z, -D / 2 + 1.4, D / 2 - 0.6); },
     dispose() { screens.forEach((m) => interactives.delete(m)); },
     startAudio(s) {
-      s.stream(SND.ufficio.url, { gain: 0.6, dest: s.out });
+      // riserva sintetica se le registrazioni non arrivano (rete della scuola filtrata, offline)
+      const synthOffice = () => {
+        if (s._office) return; s._office = true;
+        A.bed(s, s.out, { kind: 'brown', type: 'lowpass', f: 260, q: 0.4, level: 0.16, lfo: 0.05, depth: 0.2 });
+        A.bed(s, s.panner(4, 1.4, -2, { ref: 4, roll: 0.8 }), { kind: 'pink', type: 'bandpass', f: 520, q: 1.1, level: 0.07, lfo: 0.35, depth: 0.7 });
+        const desks = [[-6, -3], [6, -3], [-6, 2], [6, 2], [0, -6]].map(([x, z]) => s.panner(x, 0.9, z, { ref: 2.5, roll: 1 }));
+        const type = (d) => {
+          const t0 = s.t + 0.05; let t = t0;
+          const n = 6 + Math.floor(Math.random() * 18);
+          for (let i = 0; i < n; i++) {
+            t += 0.07 + Math.random() * 0.12 + (Math.random() < 0.12 ? 0.35 : 0);
+            const g = s.gain(0, s.filter('highpass', 1800 + Math.random() * 1500, 0.8, d));
+            s.shotNoise('white', t, 0.03).connect(g);
+            A.env(g.gain, t, 0.002, 0.12 + Math.random() * 0.08, 0.025);
+          }
+        };
+        desks.forEach((d, i) => { const loop = () => { if (!s.alive) return; type(d); s.after(1200 + Math.random() * 3500, loop); }; s.after(300 + i * 700, loop); });
+        const ring = () => {
+          if (!s.alive) return;
+          const d = desks[Math.floor(Math.random() * desks.length)];
+          for (let k = 0; k < 2; k++) {
+            const t = s.t + k * 1.2;
+            const g = s.gain(0, d);
+            for (const f of [1300, 1650]) { const o = s.shotOsc('triangle', f, t, t + 0.75); o.connect(g); }
+            A.env(g.gain, t, 0.01, 0.05, 0.7);
+          }
+          s.after(9000 + Math.random() * 12000, ring);
+        };
+        s.after(4000, ring);
+      };
+      s.stream(SND.ufficio.url, { gain: 0.6, dest: s.out, onFail: synthOffice });
       s.stream(SND.macchinaScrivere.url, { gain: 0.25, dest: s.panner(-6, 1, -3, { ref: 3, roll: 1 }) });
     }
   };
