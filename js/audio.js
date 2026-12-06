@@ -78,6 +78,7 @@ export class AudioEngine {
     cam.matrixWorld.decompose(_p, _q, _s);
     _f.set(0, 0, -1).applyQuaternion(_q);
     _u.set(0, 1, 0).applyQuaternion(_q);
+    if (!Number.isFinite(_p.x + _p.y + _p.z + _f.x + _f.y + _f.z + _u.x + _u.y + _u.z)) return;
     const L = this.ctx.listener;
     if (L.positionX) {
       const t = this.ctx.currentTime;
